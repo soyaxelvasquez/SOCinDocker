@@ -1,0 +1,313 @@
+version: '3.8'
+
+networks:
+  soc-network:
+    driver: bridge
+  endpoint-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  elasticsearch_data:
+  wazuh_indexer_data:
+  wazuh_manager_data:
+  wazuh_dashboard_data:
+  thehive_data:
+  cortex_data:
+  n8n_data:
+  velociraptor_data:
+  caldera_data:
+
+services:
+  # Databases & Search Indexes
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_USER: thehive
+      POSTGRES_PASSWORD: thehivepassword
+      POSTGRES_DB: thehive
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - soc-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thehive"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  elasticsearch:
+    image: elasticsearch:7.17.9
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - soc-network
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Wazuh SIEM Stack
+  wazuh.indexer:
+    image: wazuh/wazuh-indexer:4.7.2
+    container_name: wazuh.indexer
+    environment:
+      - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - wazuh_indexer_data:/var/lib/opensearch/data
+    networks:
+      - soc-network
+    deploy:
+      resources:
+        limits:
+          memory: 1500M
+
+  wazuh.manager:
+    image: wazuh/wazuh-manager:4.7.2
+    container_name: wazuh.manager
+    depends_on:
+      - wazuh.indexer
+    ports:
+      - "1514:1514/udp"
+      - "1515:1515/tcp"
+      - "514:514/udp"
+    volumes:
+      - wazuh_manager_data:/var/ossec/data
+    environment:
+      - INDEXER_URL=https://wazuh.indexer:9200
+      - INDEXER_USERNAME=admin
+      - INDEXER_PASSWORD=admin
+      - FILEBEAT_SSL_VERIFICATION_MODE=none
+    networks:
+      - soc-network
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 1000M
+
+  wazuh.dashboard:
+    image: wazuh/wazuh-dashboard:4.7.2
+    container_name: wazuh.dashboard
+    depends_on:
+      - wazuh.indexer
+    ports:
+      - "4433:5601"
+    environment:
+      - INDEXER_URL=https://wazuh.indexer:9200
+      - WAZUH_API_URL=https://wazuh.manager
+    networks:
+      - soc-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # TheHive & Cortex
+  thehive:
+    image: strangebee/thehive:5.2
+    container_name: thehive
+    user: root
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "9000:9000"
+    environment:
+      - JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - ./thehive/application.conf:/etc/thehive/application.conf:ro
+      - thehive_data:/opt/th/data
+    networks:
+      - soc-network
+    command: --secret secret-key-for-thehive-must-be-changed-in-production
+    deploy:
+      resources:
+        limits:
+          memory: 1000M
+
+  cortex:
+    image: thehiveproject/cortex:3.1.8
+    container_name: cortex
+    user: root
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "9001:9001"
+    environment:
+      - JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - ./cortex/application.conf:/etc/cortex/application.conf:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./cortex/Cortex-Analyzers:/opt/cortex/Cortex-Analyzers
+      - cortex_data:/opt/cortex/data
+    networks:
+      - soc-network
+    deploy:
+      resources:
+        limits:
+          memory: 1000M
+
+  # SOAR - n8n (SQLite backend to save memory)
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_SECURE_COOKIE=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - soc-network
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  # DFIR - Velociraptor
+  velociraptor:
+    image: wlambert/velociraptor:latest
+    container_name: velociraptor
+    ports:
+      - "8889:8889" # GUI
+      - "8001:8001" # Client API
+    environment:
+      - VELOX_USER=admin
+      - VELOX_PASSWORD=adminpassword
+      - VELOX_ROLE=administrator
+      - VELOX_SERVER_URL=https://localhost:8001/
+      - VELOX_FRONTEND_HOSTNAME=localhost
+    volumes:
+      - velociraptor_data:/velociraptor
+    networks:
+      - endpoint-network
+      - soc-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Adversary Emulation - Caldera
+  caldera:
+    image: mitre/caldera:latest
+    container_name: caldera
+    ports:
+      - "8888:8888"
+    volumes:
+      - caldera_data:/usr/src/app/data
+    networks:
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  # Simulation Victim Nodes
+  ubuntu-web-server:
+    build: ./ubuntu-web-server
+    container_name: ubuntu-web-server
+    privileged: true
+    depends_on:
+      - wazuh.manager
+    networks:
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 150M
+
+  debian-db-server:
+    build: ./debian-db-server
+    container_name: debian-db-server
+    privileged: true
+    depends_on:
+      - wazuh.manager
+    networks:
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 150M
+
+  bastion-node:
+    build: ./bastion-node
+    container_name: bastion-node
+    privileged: true
+    depends_on:
+      - wazuh.manager
+    networks:
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+
+  user-pc-simulation:
+    build: ./user-pc-simulation
+    container_name: user-pc-simulation
+    privileged: true
+    depends_on:
+      - wazuh.manager
+    networks:
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    user: root
+    ports:
+      - "8080:3000"
+    environment:
+      - HOMEPAGE_ALLOWED_HOSTS=localhost,localhost:8080,127.0.0.1,127.0.0.1:8080
+    volumes:
+      - ./homepage/config:/app/config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - soc-network
+      - endpoint-network
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+
+
+
+

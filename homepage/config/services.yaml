@@ -1,0 +1,68 @@
+# Services configuration for Homepage Dashboard
+- Red SOC:
+    - Wazuh Dashboard:
+        icon: wazuh.png
+        href: "https://localhost:4433"
+        description: "SIEM & Correlation Console"
+        server: my-docker
+        container: wazuh.dashboard
+
+    - TheHive:
+        icon: thehive.png
+        href: "http://localhost:9000"
+        description: "Incident Management & Case Tracking"
+        server: my-docker
+        container: thehive
+
+    - Cortex:
+        icon: cortex.png
+        href: "http://localhost:9001"
+        description: "Enrichment & Analysers Engine"
+        server: my-docker
+        container: cortex
+
+    - n8n SOAR:
+        icon: n8n.png
+        href: "http://localhost:5678"
+        description: "Orchestration & Playbooks Automator"
+        server: my-docker
+        container: n8n
+
+- Red Endpoints:
+    - ubuntu-web-server:
+        icon: ubuntu.png
+        description: "Production Web Server (Nginx)"
+        server: my-docker
+        container: ubuntu-web-server
+
+    - debian-db-server:
+        icon: debian.png
+        description: "Production DB Server (MySQL)"
+        server: my-docker
+        container: debian-db-server
+
+    - bastion-node:
+        icon: linux.png
+        description: "External Access SSH Bastion"
+        server: my-docker
+        container: bastion-node
+
+    - user-pc-simulation:
+        icon: windows.png
+        description: "Domestic Workstation Simulator"
+        server: my-docker
+        container: user-pc-simulation
+
+    - Velociraptor Server:
+        icon: velociraptor.png
+        href: "https://localhost:8889"
+        description: "DFIR Investigation Console"
+        server: my-docker
+        container: velociraptor
+
+    - MITRE Caldera:
+        icon: caldera.png
+        href: "http://localhost:8888"
+        description: "Adversary Emulation Console"
+        server: my-docker
+        container: caldera

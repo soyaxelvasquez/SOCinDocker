@@ -1,0 +1,14 @@
+# Homepage dashboard settings
+title: "SOC & SOAR Lab Dashboard"
+headerStyle: clean
+theme: dark
+layout:
+  Red SOC:
+    style: grid
+    columns: 4
+  Red Endpoints:
+    style: grid
+    columns: 4
+  Monitoreo del Host:
+    style: grid
+    columns: 2
