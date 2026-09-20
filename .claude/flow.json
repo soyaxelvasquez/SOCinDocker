@@ -1,5 +1,7 @@
 {
   "name": "SOCinDocker",
-  "hito": false,
-  "checkpoint_every_turns": 5
+  "hito": true,
+  "checkpoint_every_turns": 5,
+  "detalle": "registro",
+  "hito_tag": "v1.0.0"
 }
