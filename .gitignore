@@ -16,3 +16,7 @@ Desktop.ini
 *_data/
 data/
 *.log
+docs/
+.claude/.flow-state.json
+.claude/flow-warnings.txt
+release/
